@@ -1,9 +1,3 @@
-@font-face {
-  font-family: "HuWenMingChao";
-  src: url("https://mx.bdfz.net/data/fonts/HuWenMingChaoTi.woff2") format("woff2");
-  font-display: swap;
-}
-
 :root {
   color-scheme: light dark;
   /* theme bases — flipped wholesale in the dark media query below */
