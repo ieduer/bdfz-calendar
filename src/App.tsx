@@ -4,7 +4,6 @@ import type { CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
-import interactionPlugin from "@fullcalendar/interaction";
 import zhCnLocale from "@fullcalendar/core/locales/zh-cn";
 import type { CalendarApi, DatesSetArg, EventClickArg } from "@fullcalendar/core";
 import { ArrowLeftRight, CalendarDays, ExternalLink, Maximize2, Minimize2, Rss, Search, Sparkles } from "lucide-react";
@@ -555,8 +554,7 @@ type SheetMonthProps = {
 };
 
 function SheetMonth({ month, eventsByDate, stateEventsByDate, rangeEvents, today, mobile = false, onSelectDay, onJumpToEvent }: SheetMonthProps) {
-  const cells = useMemo(() => buildMonthCells(month), [month]);
-  const weeks = useMemo(() => chunkWeeks(cells), [cells]);
+  const weeks = useMemo(() => chunkWeeks(buildMonthCells(month)), [month]);
   const eventCount = countMonthEvents(month, stateEventsByDate);
   const rangeSegmentsByWeek = useMemo(
     () => (mobile ? [] : weeks.map((week) => buildWeekRangeSegments(week, rangeEvents))),
@@ -728,10 +726,10 @@ function PreviewPanel({
         </div>
         <div className="panel-heading-controls">
           <div className="scope-switch" role="group" aria-label="预览范围">
-            <button type="button" aria-pressed={scope === "term"} className={scope === "term" ? "active" : ""} onClick={() => onScopeChange("term")}>
+            <button type="button" aria-pressed={scope === "term"} onClick={() => onScopeChange("term")}>
               本学期
             </button>
-            <button type="button" aria-pressed={scope === "year"} className={scope === "year" ? "active" : ""} onClick={() => onScopeChange("year")}>
+            <button type="button" aria-pressed={scope === "year"} onClick={() => onScopeChange("year")}>
               全年
             </button>
           </div>
@@ -817,8 +815,9 @@ export default function App() {
   }, [schoolYear.id]);
 
   const matchesFilters = (item: CalendarEvent) => {
+    if (!normalizedQuery) return true;
     const haystack = `${item.title} ${displayEventTitle(item)} ${item.audience ?? ""} ${item.note ?? ""} ${item.date} ${categoryMeta[item.category].label}`.toLowerCase();
-    return !normalizedQuery || haystack.includes(normalizedQuery);
+    return haystack.includes(normalizedQuery);
   };
 
   const eventById = useMemo(() => new Map(term.events.map((item) => [item.id, item])), [term.events]);
@@ -840,7 +839,6 @@ export default function App() {
       }),
     [filteredEvents, highlightedEventId]
   );
-  const termPreviewEvents = filteredEvents;
   const { classDates, activityDates, restDates, adjustedDates } = useMemo(() => {
     const classSet = new Set<string>();
     const activitySet = new Set<string>();
@@ -884,14 +882,8 @@ export default function App() {
     () => schoolYear.terms.flatMap((item) => item.events).sort((a, b) => compareDateText(a.date, b.date)),
     [schoolYear]
   );
-  const yearEvents = useMemo(
-    () => importantEvents(allYearEvents),
-    [allYearEvents]
-  );
-  const filteredYearEvents = useMemo(() => yearEvents.filter(matchesFilters), [normalizedQuery, yearEvents]);
   const filteredAllYearEvents = useMemo(() => allYearEvents.filter(matchesFilters), [allYearEvents, normalizedQuery]);
-  const yearPreviewEvents = filteredAllYearEvents;
-  const searchResults = filteredAllYearEvents;
+  const filteredYearEvents = useMemo(() => importantEvents(filteredAllYearEvents), [filteredAllYearEvents]);
   const searchNotices = schoolYear.terms.flatMap((item) => item.notices ?? []).filter((item) =>
     `${item.title} ${item.note ?? ""} ${item.audience ?? ""}`.toLowerCase().includes(normalizedQuery));
   const termMonths = useMemo(() => monthRange(term.start, term.end), [term.start, term.end]);
@@ -1021,14 +1013,16 @@ export default function App() {
 
   useEffect(() => {
     if (!expanded) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    // Keep the fullscreen lock independent of the dialog's body lock on resize.
+    const root = document.documentElement;
+    const previousOverflow = root.style.overflow;
+    root.style.overflow = "hidden";
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") setExpanded(false);
     };
     window.addEventListener("keydown", onKey);
     return () => {
-      document.body.style.overflow = previousOverflow;
+      root.style.overflow = previousOverflow;
       window.removeEventListener("keydown", onKey);
     };
   }, [expanded]);
@@ -1154,7 +1148,7 @@ export default function App() {
           <div className="term-strip">
             <nav className="term-tabs" aria-label="学期选择">
               {schoolYear.terms.map((item) => (
-                <button key={item.id} type="button" aria-pressed={item.id === term.id} className={item.id === term.id ? "active" : ""} onClick={() => setTermId(item.id)}>
+                <button key={item.id} type="button" aria-pressed={item.id === term.id} onClick={() => setTermId(item.id)}>
                   {item.label}
                 </button>
               ))}
@@ -1190,27 +1184,27 @@ export default function App() {
               {query && <button type="button" className="clear-search" onClick={() => setQuery("")} aria-label="清除搜索">×</button>}
             </label>
             {normalizedQuery && <section className="search-results" aria-label="搜索结果">
-              <p role="status">本学部全年 · {searchResults.length} 项日程 · {searchNotices.length} 项待定</p>
-              {!searchResults.length && !searchNotices.length && <p>没有匹配结果，请更换关键词或清除搜索。</p>}
-              <ol className="event-list">{searchResults.slice(0, 40).map((item) => <li key={item.id}>
+              <p role="status">本学部全年 · {filteredAllYearEvents.length} 项日程 · {searchNotices.length} 项待定</p>
+              {!filteredAllYearEvents.length && !searchNotices.length && <p>没有匹配结果，请更换关键词或清除搜索。</p>}
+              <ol className="event-list">{filteredAllYearEvents.slice(0, 40).map((item) => <li key={item.id}>
                 <button type="button" onClick={() => { jumpToEvent(item); setQuery(""); }}>
                   <span><strong>{displayEventTitle(item)}</strong><small>{formatRange(item.date, item.endDate)}</small></span>
                 </button>
               </li>)}</ol>
-              {searchResults.length > 40 && <p>显示前40项，请输入更具体的关键词。</p>}
+              {filteredAllYearEvents.length > 40 && <p>显示前40项，请输入更具体的关键词。</p>}
               <PendingNotices notices={searchNotices} />
             </section>}
             <div className="view-switch" aria-label="视图切换">
-              <button type="button" aria-pressed={mode === "dayGridMonth"} className={mode === "dayGridMonth" ? "active" : ""} onClick={() => setMode("dayGridMonth")}>
+              <button type="button" aria-pressed={mode === "dayGridMonth"} onClick={() => setMode("dayGridMonth")}>
                 月历
               </button>
-              <button type="button" aria-pressed={mode === "overview"} className={mode === "overview" ? "active" : ""} onClick={() => setMode("overview")}>
+              <button type="button" aria-pressed={mode === "overview"} onClick={() => setMode("overview")}>
                 概览
               </button>
-              <button type="button" aria-pressed={mode === "termPreview"} className={mode === "termPreview" ? "active" : ""} onClick={() => setMode("termPreview")} aria-label="学期预览">
+              <button type="button" aria-pressed={mode === "termPreview"} onClick={() => setMode("termPreview")} aria-label="学期预览">
                 学期
               </button>
-              <button type="button" aria-pressed={mode === "dayGridWeek"} className={mode === "dayGridWeek" ? "active" : ""} onClick={() => setMode("dayGridWeek")} aria-label="周历">
+              <button type="button" aria-pressed={mode === "dayGridWeek"} onClick={() => setMode("dayGridWeek")} aria-label="周历">
                 周历
               </button>
             </div>
@@ -1336,7 +1330,7 @@ export default function App() {
             title={previewScope === "year" ? "年历预览" : "学期预览"}
             subtitle={previewScope === "year" ? `${schoolYear.label} · ${schoolYear.division}` : `${term.label} · ${term.rangeLabel}`}
             months={previewScope === "year" ? fullYearMonths : termMonths}
-            events={previewScope === "year" ? yearPreviewEvents : termPreviewEvents}
+            events={previewScope === "year" ? filteredAllYearEvents : filteredEvents}
             today={today}
             focusMonth={previewScope === "year" ? yearPreviewFocusMonth : termPreviewFocusMonth}
             sourceUrl={schoolYear.source.url}
@@ -1374,7 +1368,7 @@ export default function App() {
             </div>
             <FullCalendar
               ref={calendarRef}
-              plugins={[dayGridPlugin, interactionPlugin]}
+              plugins={[dayGridPlugin]}
               locale={zhCnLocale}
               timeZone="Asia/Shanghai"
               initialView={isFullCalendarMode(mode) ? mode : "dayGridMonth"}
@@ -1410,7 +1404,6 @@ export default function App() {
           <button
             key={value}
             type="button"
-            className={mode === value ? "active" : ""}
             aria-current={mode === value ? "page" : undefined}
             onClick={() => setMode(value)}
           >

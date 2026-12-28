@@ -22,14 +22,6 @@ const event = (
   ...extra
 });
 
-const officialEvent = (
-  id: string,
-  title: string,
-  date: string,
-  category: CalendarEvent["category"],
-  extra: Omit<CalendarEvent, "id" | "title" | "date" | "category" | "source"> = {}
-): CalendarEvent => event(id, title, date, category, { source: "official-pdf", ...extra });
-
 const addCycleWeek = (
   prefix: string,
   week: number,

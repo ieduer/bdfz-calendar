@@ -324,18 +324,18 @@ button {
   box-shadow: inset 0 2px 6px rgba(var(--ink-rgb), 0.12);
 }
 
-.term-tabs button.active,
-.view-switch button.active,
-.scope-switch button.active {
+.term-tabs button[aria-pressed="true"],
+.view-switch button[aria-pressed="true"],
+.scope-switch button[aria-pressed="true"] {
   color: #fffdf7;
   background: var(--btn-active);
   border-color: rgba(84, 127, 116, 0.62);
   box-shadow: var(--btn-shadow-active);
 }
 
-.term-tabs button.active:hover,
-.view-switch button.active:hover,
-.scope-switch button.active:hover {
+.term-tabs button[aria-pressed="true"]:hover,
+.view-switch button[aria-pressed="true"]:hover,
+.scope-switch button[aria-pressed="true"]:hover {
   transform: translateY(-1px);
   background: var(--btn-active);
   box-shadow: var(--btn-shadow-active), 0 14px 26px rgba(84, 127, 116, 0.24);
@@ -2342,7 +2342,7 @@ h1 {
     transition: color 160ms ease, background 180ms ease, box-shadow 180ms ease;
   }
 
-  .mobile-tabbar button.active {
+  .mobile-tabbar button[aria-current="page"] {
     color: #fffdf7;
     background: var(--btn-active);
     box-shadow: var(--btn-shadow-active);
