@@ -781,7 +781,7 @@ export default function App() {
   const overviewScrollRef = useRef<HTMLDivElement | null>(null);
   const initialSchoolYear = findCalendar(new URLSearchParams(window.location.search).get("calendar") ?? ACTIVE_SCHOOL_YEAR_ID);
   const [calendarId, setCalendarId] = useState(initialSchoolYear.id);
-  const [termId, setTermId] = useState<Term["id"]>(() => preferredTermId(initialSchoolYear, localTodayText()));
+  const [manualTerm, setManualTerm] = useState<Term["id"] | null>(null);
   const [mode, setMode] = useState<CalendarMode>("termPreview");
   const [previewScope, setPreviewScope] = useState<PreviewScope>("term");
   const [query, setQuery] = useState("");
@@ -796,14 +796,11 @@ export default function App() {
 
   const schoolYear = findCalendar(calendarId);
   const divisionsForYear = SCHOOL_YEARS.filter((item) => item.yearId === schoolYear.yearId);
-  const term = schoolYear.terms.find((item) => item.id === termId) ?? schoolYear.terms[0];
   const today = localTodayText();
+  const termId = manualTerm ?? preferredTermId(schoolYear, today);
+  const term = schoolYear.terms.find((item) => item.id === termId) ?? schoolYear.terms[0];
   const defaultFocusDate = dateInRange(today, term.start, term.end) ? today : term.start;
   const normalizedQuery = query.trim().toLowerCase();
-
-  useEffect(() => {
-    setTermId(preferredTermId(schoolYear, today));
-  }, [schoolYear.id, today]);
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -956,7 +953,10 @@ export default function App() {
       const paddingBottom = parseFloat(getComputedStyle(panel).paddingBottom) || 0;
       // 移动端底部有固定的视图切换栏，给它留出空间，避免最后一行被盖住
       const bottomReserve = window.matchMedia(MOBILE_QUERY).matches ? 84 : 0;
-      const available = window.innerHeight - grid.getBoundingClientRect().top - header - links - paddingBottom - bottomReserve - 18;
+      // 以滚动容器的起点测量。滚到页尾后调整窗口时，不能把滚过的距离加到行高里。
+      const gridTop = grid.getBoundingClientRect().top +
+        (expanded ? panel.scrollTop - panel.getBoundingClientRect().top : window.scrollY);
+      const available = window.innerHeight - gridTop - header - links - paddingBottom - bottomReserve - 18;
       // 周历只有一行：给一个舒适且封顶的高度，避免单行撑满整个视口显得空旷
       const perRow = isWeek
         ? Math.min(Math.max(Math.floor(available), 240), 460)
@@ -1106,7 +1106,7 @@ export default function App() {
       schoolYear.terms.find((candidate) => candidate.events.some((event) => event.id === item.id)) ??
       schoolYear.terms.find((candidate) => dateInRange(item.date, candidate.start, candidate.end));
 
-    if (nextTerm && nextTerm.id !== term.id) setTermId(nextTerm.id);
+    if (nextTerm) setManualTerm(nextTerm.id);
     if (!matchesFilters(item)) {
       setQuery("");
     }
@@ -1116,14 +1116,20 @@ export default function App() {
     setPendingJump(item);
   };
 
+  const switchCalendar = (next?: SchoolYear) => {
+    if (!next || next.id === schoolYear.id) return;
+    setManualTerm(null);
+    setCalendarId(next.id);
+  };
+
   const switchYear = (yearId: string) => {
     const next = SCHOOL_YEARS.find((item) => item.yearId === yearId && item.divisionId === schoolYear.divisionId) ?? SCHOOL_YEARS.find((item) => item.yearId === yearId);
-    if (next) setCalendarId(next.id);
+    switchCalendar(next);
   };
 
   const switchDivision = (divisionId: string) => {
     const next = SCHOOL_YEARS.find((item) => item.yearId === schoolYear.yearId && item.divisionId === divisionId);
-    if (next) setCalendarId(next.id);
+    switchCalendar(next);
   };
 
   const feedUrl = `${getOrigin()}/feeds/${schoolYear.id}-all.ics`;
@@ -1148,7 +1154,7 @@ export default function App() {
           <div className="term-strip">
             <nav className="term-tabs" aria-label="学期选择">
               {schoolYear.terms.map((item) => (
-                <button key={item.id} type="button" aria-pressed={item.id === term.id} onClick={() => setTermId(item.id)}>
+                <button key={item.id} type="button" aria-pressed={item.id === term.id} onClick={() => setManualTerm(item.id)}>
                   {item.label}
                 </button>
               ))}
@@ -1289,7 +1295,7 @@ export default function App() {
               {schoolYear.terms.map((item) => {
                 const itemStats = termStats(item);
                 return (
-                  <button key={item.id} className="overview-card" type="button" onClick={() => { setTermId(item.id); setMode("termPreview"); }}>
+                  <button key={item.id} className="overview-card" type="button" onClick={() => { setManualTerm(item.id); setMode("termPreview"); }}>
                     <span>{item.rangeLabel}</span>
                     <strong>{item.label}</strong>
                     <small>
